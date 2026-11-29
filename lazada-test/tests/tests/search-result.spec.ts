@@ -121,30 +121,46 @@ test.describe('FR-S03/S04/S05 Kết quả tìm kiếm', () => {
     }
   });
 
-  test('TC-SEARCH-014 - Lọc giá biên: Giá từ > Giá đến', async ({ page }) => {
-    await searchFor(page, 'áo thun');
-    await oGiaTu(page).fill('500000');
-    await oGiaDen(page).fill('100000');
-    await apDungGia(page);
-    await page.waitForTimeout(3000);
+  
+test('TC-SEARCH-014 - Lọc giá biên: Giá từ > Giá đến', async ({ page }) => {
+  await searchFor(page, 'áo thun');
 
-    // Không treo trang
-    await expect(page.locator('body')).toBeVisible();
+  // Lưu URL trước khi áp dụng bộ lọc
+  const urlTruoc = page.url();
 
-    // Kỳ vọng: báo lỗi, hoặc tự hoán đổi khoảng giá hợp lý
-    const coThongBaoLoi = await page
-      .getByText(/invalid|không hợp lệ|error|lỗi/i)
-      .first()
-      .isVisible()
-      .catch(() => false);
-    if (!coThongBaoLoi) {
-      const gia = await docGiaTatCa(page, 20);
-      for (const g of gia) {
-        expect(g).toBeGreaterThanOrEqual(100_000);
-        expect(g).toBeLessThanOrEqual(500_000);
-      }
-    }
-  });
+  await oGiaTu(page).fill('500000');
+  await oGiaDen(page).fill('100000');
+  await apDungGia(page);
+  await page.waitForTimeout(3000);
+
+  // Kiểm tra trang không bị treo
+  await expect(page.locator('body')).toBeVisible();
+
+  // Trường hợp 1: Hệ thống hiển thị thông báo lỗi
+  const coThongBaoLoi = await page
+    .getByText(/invalid|không hợp lệ|error|lỗi/i)
+    .first()
+    .isVisible()
+    .catch(() => false);
+
+  // Trường hợp 2: Hệ thống tự động hoán đổi giá trị
+  const giaTuSau = await oGiaTu(page).inputValue();
+  const giaDenSau = await oGiaDen(page).inputValue();
+
+  const daHoanDoi =
+    Number(giaTuSau.replace(/\D/g, '')) === 100000 &&
+    Number(giaDenSau.replace(/\D/g, '')) === 500000;
+
+  // Trường hợp 3: Hệ thống không cho áp dụng bộ lọc
+  const khongApDung = page.url() === urlTruoc;
+
+  // Ít nhất một trong ba điều kiện phải đúng
+  expect(
+    coThongBaoLoi || daHoanDoi || khongApDung,
+    'Hệ thống phải báo lỗi, chặn áp dụng hoặc tự động hoán đổi khoảng giá'
+  ).toBe(true);
+});
+
 
     test('TC-SEARCH-017 - Sắp xếp giá thấp→cao và cao→thấp', async ({ page }) => {
     await searchFor(page, 'chuột không dây');

@@ -23,9 +23,13 @@ export default defineConfig({
 
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+<<<<<<< Updated upstream
 
     // Bỏ dấu // ở 2 dòng dưới khi làm ORDER-030 (Firefox) hoặc SEARCH-012:
     // { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+=======
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+>>>>>>> Stashed changes
     { name: 'edge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
   ],
 });
