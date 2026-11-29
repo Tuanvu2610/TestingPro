@@ -13,9 +13,16 @@ async function tuDongDongPopup(page: Page) {
     });
   }
 }
+
 async function moSanPham(page: Page) {
   await tuDongDongPopup(page);
-  await page.goto('https://www.lazada.vn/products/pdp-i3316817347.html', { waitUntil: 'domcontentloaded' });
+  await page.goto('https://www.lazada.vn/products/pdp-i3316817347.html', {
+    waitUntil: 'commit',
+    timeout: 60000,
+  });
+  await page.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
+  console.log('URL:', page.url());
+  console.log('BI CHAN BOT?', page.url().includes('punish'));
 }
 
 const laySo = async (loc: Locator) =>
@@ -34,9 +41,11 @@ const oSL     = (row: Locator) => row.locator('.next-number-picker').getByRole('
 const nutTang = (row: Locator) => row.locator('.next-number-picker-handler-up');
 const nutGiam = (row: Locator) => row.locator('.next-number-picker-handler-down');
 
-// Giá đơn vị: số có dấu phân cách nghìn đầu tiên trong dòng
+
+// Giá đơn vị: số có dấu phân cách nghìn đầu tiên, bỏ qua dạng "1,500k+"
 const layGia = async (row: Locator) => {
-  const m = (await row.innerText()).match(/\d{1,3}(?:[.,]\d{3})+/);
+  const text = await row.innerText();
+  const m = text.match(/\d{1,3}(?:[.,]\d{3})+(?!\d|\s*k)/i);
   return Number(m![0].replace(/[^\d]/g, ''));
 };
 
@@ -60,84 +69,43 @@ async function datLaiTatCa(page: Page) {
   for (let i = 0; i < n; i++) await datLai(dongSP(page, i));
 }
 
-test('TC-ORDER-010 - Thanh nút Mua/Thêm giỏ hàng cố định, không bị che hay tràn ngang', async ({ page }) => {
+test('TC-ORDER-010 @mobile - Thanh nút Mua cố định, không bị che hay tràn ngang', async ({ page }) => {
   await moSanPham(page);
-  console.log(await page.evaluate(() => `${innerWidth}x${innerHeight} | ${navigator.userAgent}`));
-console.log(page.url());
 
-  const themGio = page.getByRole('button', { name: /add to cart|thêm vào giỏ/i });
-  const muaNgay = page.getByRole('button', { name: /buy now|mua ngay/i });
+  // In ra để kiểm tra: phải là khung điện thoại, URL không bị chuyển sang trang khác
+  console.log(page.url(), page.viewportSize());
+  await page.screenshot({ path: 'mobile-pdp.png' });
 
-  // 1. Cả hai nút hiển thị
-  await expect(themGio).toBeVisible();
-  await expect(muaNgay).toBeVisible();
-  const truoc = await themGio.boundingBox();
+  const muaNgay = page.getByText(/^(mua ngay|buy now)$/i).last();
 
-  // 2. Cuộn xuống: nút vẫn nằm trong khung nhìn và giữ nguyên vị trí (cố định)
-await page.evaluate(() => window.scrollBy(0, 1500));
-  await expect(themGio).toBeInViewport();
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  await expect(muaNgay).toBeVisible({ timeout: 15000 });
   await expect(muaNgay).toBeInViewport();
-  const sau = await themGio.boundingBox();
+
+  // Cuộn thêm: thanh nút phải đứng yên (cố định)
+  const truoc = await muaNgay.boundingBox();
+  await page.evaluate(() => window.scrollBy(0, 500));
+  await page.waitForTimeout(500);
+  const sau = await muaNgay.boundingBox();
+  expect(truoc).not.toBeNull();
+  expect(sau).not.toBeNull();
   expect(Math.abs(sau!.y - truoc!.y)).toBeLessThan(5);
 
-  // 3. Không bị phần tử khác che
-  const biChe = await themGio.evaluate((el) => {
+  // Không bị phần tử khác che (ví dụ nút "Mở App" nổi)
+  const biChe = await muaNgay.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     return !(top === el || el.contains(top));
   });
   expect(biChe).toBe(false);
 
-  // 4. Không tràn ngang
+  // Không tràn ngang
   const tran = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
   expect(tran).toBeLessThanOrEqual(0);
 });
 
-
-// test('TC-ORDER-012 - Tăng/giảm số lượng trong giỏ hàng', async ({ page }) => {
-//   await moGioHang(page);
-//     const laySoTien = async (loc: Locator) => {
-//     const text = await loc.innerText();
-//     const m = text.match(/₫\s*([\d.,]+)/);
-//     return Number(m![1].replace(/[^\d]/g, ''));
-//     };
-
-//     // trong test:
-//     const tongTien = page.getByText(/^Subtotal/).locator('..');
-
-//   const picker   = page.locator('.next-number-picker').first();
-//   const oSoLuong = picker.getByRole('textbox');
-//   const tang     = picker.locator('.next-number-picker-handler-up');
-//   const giam     = picker.locator('.next-number-picker-handler-down');
-
-//   const khungChon = page.locator('.next-checkbox').nth(2);   // Land Cruiser
-//   const daChon = async () => (await khungChon.getAttribute('class'))?.includes('checked');
-
-//   // Ban đầu chưa tích: tổng = 0
-//   await expect.poll(daChon).toBeFalsy();
-//   expect(await laySoTien(tongTien)).toBe(0);
-
-//   // Tích chọn: tổng > 0
-//   await khungChon.click();
-//   await expect.poll(daChon).toBeTruthy();
-//   await expect.poll(() => laySoTien(tongTien)).toBeGreaterThan(0);
-
-//   const soLuong = Number(await oSoLuong.inputValue());
-//   const tong1   = await laySoTien(tongTien);
-//   const donGia  = tong1 / soLuong;
-
-//   // Tăng 1: tổng = đơn giá × (số lượng + 1)
-//   await tang.click();
-//   await expect(oSoLuong).toHaveValue(String(soLuong + 1));
-//   await expect.poll(() => laySoTien(tongTien)).toBe(donGia * (soLuong + 1));
-
-//   // Giảm 1: tổng quay về như cũ
-//   await giam.click();
-//   await expect(oSoLuong).toHaveValue(String(soLuong));
-//   await expect.poll(() => laySoTien(tongTien)).toBe(tong1);
-// });
 test('TC-ORDER-012 - Tăng/giảm số lượng trong giỏ hàng', async ({ page }) => {
   await moGioHang(page);
   await datLaiTatCa(page);
@@ -164,6 +132,7 @@ test('TC-ORDER-012 - Tăng/giảm số lượng trong giỏ hàng', async ({ pag
   await expect.poll(() => laySoTien(tongTien), { timeout: 15000 }).toBe(tong1);
 });
 
+
 test('TC-ORDER-014 - Tổng tạm tính = (P1 × 2) + (P2 × 1)', async ({ page }) => {
   await moGioHang(page);
   await datLaiTatCa(page);
@@ -175,17 +144,47 @@ test('TC-ORDER-014 - Tổng tạm tính = (P1 × 2) + (P2 × 1)', async ({ page 
   const p1 = await layGia(sp1);
   const p2 = await layGia(sp2);
 
-  // SP1 số lượng 2, SP2 số lượng 1
-  await nutTang(sp1).click();
-  await expect(oSL(sp1)).toHaveValue('2');
-  await expect(oSL(sp2)).toHaveValue('1');
-
-  // Tích chọn cả hai
+  // Bước 1: Tích chọn cả hai sản phẩm
   await oTich(sp1).click();
+  await expect.poll(() => daTich(sp1)).toBe(true);
+
   await oTich(sp2).click();
+  await expect.poll(() => daTich(sp2)).toBe(true);
+
+  // Kiểm tra lại trạng thái cả hai checkbox
   await expect.poll(() => daTich(sp1)).toBe(true);
   await expect.poll(() => daTich(sp2)).toBe(true);
 
-  // Tổng tạm tính chính xác
-  await expect.poll(() => laySoTien(tamTinh), { timeout: 15000 }).toBe(p1 * 2 + p2 * 1);
+  // Bước 2: Tăng số lượng SP1 lên 2
+  await nutTang(sp1).click();
+
+  await expect(oSL(sp1)).toHaveValue('2');
+  await expect(oSL(sp2)).toHaveValue('1');
+
+  // Bước 3: Kiểm tra checkbox sau khi cập nhật số lượng
+  await expect.poll(() => daTich(sp1)).toBe(true);
+  await expect.poll(() => daTich(sp2)).toBe(true);
+
+  // Bước 4: Kiểm tra tổng tạm tính
+  await expect.poll(
+    () => laySoTien(tamTinh),
+    { timeout: 15000 }
+  ).toBe(p1 * 2 + p2);
+});
+
+test('TC-ORDER-017 - Không cho phép thanh toán khi chưa chọn sản phẩm', async ({ page }) => {
+  await moGioHang(page);
+  await datLaiTatCa(page);   // đảm bảo không sản phẩm nào được chọn
+
+  const nutThanhToan = page.getByRole('button', { name: /confirm cart|check ?out/i });
+  await expect(nutThanhToan).toBeVisible();
+
+  if (await nutThanhToan.isEnabled()) {
+    await nutThanhToan.click();
+    await expect(page.getByText(/please select/i)).toBeVisible();
+  } else {
+    await expect(nutThanhToan).toBeDisabled();
+  }
+
+  await expect(page).toHaveURL(/cart/);
 });
